@@ -1006,6 +1006,21 @@ function _Chat() {
   const [selectedRisk, setSelectedRisk] = useState<string>("");
   const [selectedRegion, setSelectedRegion] = useState<string>("");
 
+  // ID and initial greeting message with interactive buttons
+  const initialGreetingId = "initial-greeting-message";
+
+  const initialGreetingMessage: RenderMessage = useMemo(
+    () => ({
+      id: initialGreetingId,
+      role: "assistant",
+      content:
+        "Hello! I'm here to help you find the perfect investment fund. Please select your risk level and region to get personalized recommendations.",
+      date: new Date().toLocaleString(),
+      streaming: false,
+    }),
+    [],
+  );
+
   const isScrolledToBottom = scrollRef?.current
     ? Math.abs(
         scrollRef.current.scrollHeight -
@@ -1335,7 +1350,14 @@ function _Chat() {
   }
 
   const context: RenderMessage[] = useMemo(() => {
-    return session.mask.hideContext ? [] : session.mask.context.slice();
+    // Filter out BOT_HELLO from context to prevent conflicts
+    const filteredContext = session.mask.hideContext
+      ? []
+      : session.mask.context
+          .slice()
+          .filter((m) => m.content !== BOT_HELLO.content);
+
+    return filteredContext;
   }, [session.mask.context, session.mask.hideContext]);
 
   if (
@@ -1351,8 +1373,28 @@ function _Chat() {
 
   // preview messages
   const renderMessages = useMemo(() => {
-    return context
+    // Start with context and session messages, but exclude BOT_HELLO
+    const baseMessages = context
       .concat(session.messages as RenderMessage[])
+      .filter((m) => m.content !== BOT_HELLO.content); // Filter out default greeting
+
+    // Inject the initial greeting message if no real conversation has started
+    let messagesWithGreeting;
+    if (
+      baseMessages.length === 0 ||
+      (baseMessages.length === 1 &&
+        baseMessages[0].content === BOT_HELLO.content)
+    ) {
+      messagesWithGreeting = [
+        initialGreetingMessage,
+        ...baseMessages.filter((m) => m.content !== BOT_HELLO.content),
+      ];
+    } else {
+      messagesWithGreeting = baseMessages;
+    }
+
+    // Add loading and preview bubbles
+    return messagesWithGreeting
       .concat(
         isLoading
           ? [
@@ -1385,7 +1427,186 @@ function _Chat() {
     isLoading,
     session.messages,
     userInput,
+    initialGreetingMessage,
   ]);
+
+  function renderMessageContent(message: RenderMessage) {
+    // Check if this is the special initial message with buttons
+    if (message.id === initialGreetingId) {
+      return (
+        <div>
+          <div style={{ marginBottom: 16 }}>
+            {typeof message.content === "string"
+              ? message.content
+              : Array.isArray(message.content)
+              ? message.content.map((item, idx) =>
+                  typeof item === "string" ? (
+                    <p key={idx}>{item}</p>
+                  ) : item.type === "text" ? (
+                    <p key={idx}>{item.text}</p>
+                  ) : item.type === "image_url" ? (
+                    <img
+                      key={idx}
+                      src={item.image_url?.url}
+                      alt=""
+                      style={{ maxWidth: "100%", borderRadius: 4 }}
+                    />
+                  ) : null,
+                )
+              : null}
+          </div>
+          <div style={{ marginBottom: 12 }}>
+            <div style={{ marginBottom: 8 }}>
+              <strong>Risk Level:</strong>
+            </div>
+            <div style={{ display: "flex", gap: 8, marginBottom: 16 }}>
+              {["Low", "Medium", "High"].map((level) => (
+                <button
+                  key={level}
+                  onClick={() => {
+                    setSelectedRisk(level);
+                    if (selectedRegion) {
+                      doSubmit(
+                        `I would like ${level.toLowerCase()} risk investments in the ${selectedRegion} region.`,
+                      );
+                      setSelectedRisk("");
+                      setSelectedRegion("");
+                    }
+                  }}
+                  style={{
+                    backgroundColor:
+                      selectedRisk === level ? "#007bff" : "#f8f9fa",
+                    color: selectedRisk === level ? "white" : "#333",
+                    border:
+                      selectedRisk === level
+                        ? "1px solid #007bff"
+                        : "1px solid #dee2e6",
+                    padding: "8px 16px",
+                    borderRadius: 6,
+                    cursor: "pointer",
+                    fontWeight: selectedRisk === level ? "600" : "400",
+                    transition: "all 0.2s ease",
+                  }}
+                  onMouseEnter={(e) => {
+                    if (selectedRisk !== level) {
+                      e.currentTarget.style.backgroundColor = "#e9ecef";
+                    }
+                  }}
+                  onMouseLeave={(e) => {
+                    if (selectedRisk !== level) {
+                      e.currentTarget.style.backgroundColor = "#f8f9fa";
+                    }
+                  }}
+                >
+                  {level} Risk
+                </button>
+              ))}
+            </div>
+          </div>
+          <div style={{ marginBottom: 12 }}>
+            <div style={{ marginBottom: 8 }}>
+              <strong>Region:</strong>
+            </div>
+            <div style={{ display: "flex", gap: 8, marginBottom: 16 }}>
+              {["Asia", "Europe", "US"].map((region) => (
+                <button
+                  key={region}
+                  onClick={() => {
+                    setSelectedRegion(region);
+                    if (selectedRisk) {
+                      doSubmit(
+                        `I would like ${selectedRisk.toLowerCase()} risk investments in the ${region} region.`,
+                      );
+                      setSelectedRisk("");
+                      setSelectedRegion("");
+                    }
+                  }}
+                  style={{
+                    backgroundColor:
+                      selectedRegion === region ? "#007bff" : "#f8f9fa",
+                    color: selectedRegion === region ? "white" : "#333",
+                    border:
+                      selectedRegion === region
+                        ? "1px solid #007bff"
+                        : "1px solid #dee2e6",
+                    padding: "8px 16px",
+                    borderRadius: 6,
+                    cursor: "pointer",
+                    fontWeight: selectedRegion === region ? "600" : "400",
+                    transition: "all 0.2s ease",
+                  }}
+                  onMouseEnter={(e) => {
+                    if (selectedRegion !== region) {
+                      e.currentTarget.style.backgroundColor = "#e9ecef";
+                    }
+                  }}
+                  onMouseLeave={(e) => {
+                    if (selectedRegion !== region) {
+                      e.currentTarget.style.backgroundColor = "#f8f9fa";
+                    }
+                  }}
+                >
+                  {region}
+                </button>
+              ))}
+            </div>
+          </div>
+          {selectedRisk && selectedRegion && (
+            <div
+              style={{
+                padding: "12px 16px",
+                backgroundColor: "#d4edda",
+                border: "1px solid #c3e6cb",
+                borderRadius: 6,
+                marginTop: 12,
+                fontSize: "14px",
+                color: "#155724",
+              }}
+            >
+              Selected: <strong>{selectedRisk} Risk</strong> in{" "}
+              <strong>{selectedRegion}</strong>
+              <br />
+              <small>Click any button again to submit your selection.</small>
+            </div>
+          )}
+        </div>
+      );
+    }
+
+    // Default rendering for regular messages
+    if (typeof message.content === "string") {
+      return (
+        <Markdown
+          content={message.content}
+          loading={message.streaming}
+          fontSize={fontSize}
+          fontFamily={fontFamily}
+          parentRef={scrollRef}
+        />
+      );
+    } else if (Array.isArray(message.content)) {
+      // Handle multimodal content
+      return message.content.map((item, idx) => {
+        if (typeof item === "string") return <p key={idx}>{item}</p>;
+        switch (item.type) {
+          case "text":
+            return <p key={idx}>{item.text}</p>;
+          case "image_url":
+            return (
+              <img
+                key={idx}
+                src={item.image_url?.url}
+                alt=""
+                style={{ maxWidth: "100%", borderRadius: 4 }}
+              />
+            );
+          default:
+            return null;
+        }
+      });
+    }
+    return null;
+  }
 
   const [msgRenderIndex, _setMsgRenderIndex] = useState(
     Math.max(0, renderMessages.length - CHAT_PAGE_SIZE),
@@ -1681,6 +1902,24 @@ function _Chat() {
     };
   }, [messages, chatStore, navigate, session]);
 
+  // Add initial greeting to session messages if it's a new chat
+  useEffect(() => {
+    if (session.messages.length === 0) {
+      // Add the initial greeting message to the actual session history
+      chatStore.updateTargetSession(session, (session) => {
+        session.messages.push({
+          ...initialGreetingMessage,
+          id: initialGreetingId,
+          role: "assistant",
+          content:
+            "Hello! I'm here to help you find the perfect investment fund. Please select your risk level and region to get personalized recommendations.",
+          date: new Date().toLocaleString(),
+          streaming: false,
+        });
+      });
+    }
+  }, [session.id, chatStore, initialGreetingMessage]); // Run when session changes
+
   const [showChatSidePanel, setShowChatSidePanel] = useState(false);
 
   return (
@@ -1971,24 +2210,7 @@ function _Chat() {
                             </div>
                           )}
                           <div className={styles["chat-message-item"]}>
-                            <Markdown
-                              key={message.streaming ? "loading" : "done"}
-                              content={getMessageTextContent(message)}
-                              loading={
-                                (message.preview || message.streaming) &&
-                                message.content.length === 0 &&
-                                !isUser
-                              }
-                              //   onContextMenu={(e) => onRightClick(e, message)} // hard to use
-                              onDoubleClickCapture={() => {
-                                if (!isMobileScreen) return;
-                                setUserInput(getMessageTextContent(message));
-                              }}
-                              fontSize={fontSize}
-                              fontFamily={fontFamily}
-                              parentRef={scrollRef}
-                              defaultShow={i >= messages.length - 6}
-                            />
+                            {renderMessageContent(message)}
                             {getMessageImages(message).length == 1 && (
                               <img
                                 className={styles["chat-message-item-image"]}
@@ -2025,6 +2247,7 @@ function _Chat() {
                               </div>
                             )}
                           </div>
+
                           {message?.audio_url && (
                             <div className={styles["chat-message-audio"]}>
                               <audio src={message.audio_url} controls />
@@ -2073,7 +2296,7 @@ function _Chat() {
                 setShowChatSidePanel={setShowChatSidePanel}
               />
 
-              <div style={{ marginBottom: 12 }}>
+              {/* <div style={{ marginBottom: 12 }}>
                 <div>
                   <strong>Select Risk Level: </strong>
                   {["Low", "Medium", "High"].map((level) => (
@@ -2141,7 +2364,7 @@ function _Chat() {
                 }}
               >
                 Get Fund Suggestion
-              </button>
+              </button> */}
 
               <label
                 className={clsx(styles["chat-input-panel-inner"], {
